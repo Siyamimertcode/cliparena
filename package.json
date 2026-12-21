@@ -1,0 +1,21 @@
+{
+  "name": "cliparena",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node test.mjs",
+    "start": "node server.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "lucide": "^1.94.0",
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.4"
+  }
+}

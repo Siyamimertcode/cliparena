@@ -1,0 +1,2 @@
+Ad soyad ve öğrenci numarası
+Varsa ikinci öğrencinin adı, numarası ve görev paylaşımı

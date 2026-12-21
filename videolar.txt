@@ -1,0 +1,3 @@
+Kod anlatımı ve ekran kaydı bağlantısı
+İki bilgisayarlı telefon kaydı bağlantısı
+Bağlantıların oturum açmadan erişilebilirliğini doğrulayın.

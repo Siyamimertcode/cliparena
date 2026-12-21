@@ -1,0 +1,7 @@
+node_modules/
+scores.json
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
