@@ -1,5 +1,7 @@
 # Clip Arena
 
+Railway web yayını hazırlığı, ortam değişkenleri, kaynak sınırları ve henüz doğrulanması gereken medya hakları için [RAILWAY.md](RAILWAY.md) dosyasına bakın. Railway yayını şimdilik ertelendi; henüz deploy yapılmadı.
+
 Türkçe arayüzlü, İngilizce sesli 10 soruluk yarışma. Node.js 22 veya üstü ve npm kullanın. Tüm komutları bu klasörden çalıştırın. macOS için Baslat.command web sitesini yerel ağa da açar. Yalnızca güvendiğiniz bir ağda kullanın.
 
 ```sh
@@ -37,12 +39,24 @@ Web oyuncuları http://192.168.1.50:7141 adresini kendi sunucu IP'leriyle açmal
 
 ## İçerik yönetimi
 
-questions.txt satırları İngilizce cümle | Türkçe anlam | hedef kelime | anlam biçimindedir. Katalogda 41 başlık ve 410 sesli alıştırma vardır. Sıralama Katalog.md içindedir. İlk kaydın numarası 0. Her onlunun gramer kalıpları quiz.mjs içindeki rules dizisiyle eşleşir. Cümle değişince ses ve gramer bilgisini de güncelleyin.
+Oyun soruları artık kök klasördeki `questions.json` dosyasından okunur. Dosyada 410 özgün sesli alıştırmanın altı beceriye ait 2.460 sorusu vardır. Her kayıtta `id`, `prompt`, dört farklı `options`, tek doğru seçeneğin 0–3 arasındaki indeksi `answer`, açıklama `note`, ses numarası `audio`, içerik numarası `source`, başlık `title`, kategori `category` ve beceri numarası `mode` açıkça kayıtlıdır. `audio: 0`, `public/audio/0.mp3` dosyasına karşılık gelir. Beceri numaraları 1–6: dinleme, boşluk doldurma, çeviri, kelime, gramer ve cümle kurma. Karma mod bu altı beceriyi sırayla kullanır. Her oyunda 10 farklı alıştırma seçilir.
+
+`questions.txt` özgün kaynak olarak korunmuştur: İngilizce cümle | Türkçe anlam | hedef kelime | anlam. Katalogdaki 41 başlık ve ses numaraları `Katalog.md` içindedir. Kaynak veriden JSON dosyasını yeniden üretmek için `node scripts/build-question-bank.mjs` çalıştırılır. Bu komut `questions.json` dosyasını yeniden yazar; elle yapılan soru düzenlemelerini üzerine yazar. Gramer kalıpları bu dönüştürme betiğindeki `rules` dizisindedir. Cümle değişince ilgili ses ve gramer bilgisi de güncellenmelidir.
+
+Sunucu, başlamadan önce soru dosyasını doğrular. Bozuk JSON, eksik/tekrarlanan seçenek, hatalı cevap veya kimlik, eksik ses ve eksilen içerik/beceri grubunda anlaşılır hata verip port açmadan durur. `QUESTIONS_FILE` ortam değişkeniyle başka dosya seçilebilir; aynı katalog ve beceri kapsamını sağlamalıdır. Çalışan sunucu bankayı bellekte tutar; dosya değişince yeniden başlatılır. JSON banka web üzerinden sunulmaz. Soru mesajında yalnızca gösterilecek alanlar gönderilir; `answer` ve `note` tur sonuçlanınca paylaşılır. Kalıcı `questionId` ile cevapları doğrulayan, her turda değişen ağ `id` değeri ayrıdır.
 
 Yerleşik örnekler özgün çizim, sentetik konuşma ve müzik bölümünde kısa sentezlenmiş akorlar içerir. Gerçek bir kaydı eklemek için kullanım izniniz olan kısa, cümleyle eşleşen H.264/AAC MP4 dosyasını örneğin public/video/0.mp4 olarak kaydedin. Sunucu o soru için otomatik olarak videoyu seçer. Önerilen uzunluk 2–6 saniye. Gerçek film ve şarkı kayıtları pakete dahil değildir. Yayından önce ses, font ve medya kullanım koşullarını doğrulayın.
 
 ## Test ve sınırlar
 
-`npm test` 17940 ve 17941 portlarında yaklaşık bir dakika sürer. Kendi test sunucusunu açar. Ana sıralamayı değiştirmez.
+`npm test` 17940 ve 17941 ile işletim sisteminin ayırdığı geçici portlarda yaklaşık iki dakika sürer. Kendi test sunucularını açar; 20 gerçek WebSocket istemcisiyle 10 turluk yarışmayı da sınar. Ana sıralamayı değiştirmez.
 
-Bu sürüm yerel gösterim içindir. İnternet yayını için HTTPS/WSS, yetkilendirme, trafik sınırları, kalıcı hesap veritabanı ve içerik izinleri gerekir. Ham TCP portunu açık internete yönlendirmeyin. Çoklu sunucu, ödeme, hesap senkronizasyonu ve CEFR seviye doğrulaması yoktur.
+IP ayarları geçerli IPv4/IPv6 veya `localhost` olmalıdır. `TCP_PORT` ve `PORT` birbirinden farklı, 1–65535 arasında tam sayılardır. Port doluysa sunucu eski süreci durdurmayı veya başka port seçmeyi açıklayan mesajla kapanır. Terminal istemcisi de geçersiz ayar ve kapalı sunucu için anlaşılır hata verir. IPv6 bağlantılarında HTTP adresindeki IP köşeli parantezle gösterilir.
+
+TCP mesajları UTF-8 JSON ve satır sonuyla (`\n`) ayrılır. Parçalı ve birleşik mesajlar tamponla işlenir; yarım gelen çok baytlı harfleri Node.js tamamlar. Bir mesajın sınırı 4096 bayttır; aşılırsa o bağlantı kapatılır. Hatalı mesaj diğer oyuncuların oyununu durdurmaz. Son oyuncu ayrılınca oda ve zamanlayıcı temizlenir.
+
+`scores.json` yoksa ilk tamamlanan oyunda oluşturulur. Dosya bozuksa veya okunamıyorsa sunucu mevcut dosyayı değiştirmeden hata verip durur; dosyayı koruyarak düzeltmek gerekir. Kayıtlar önce aynı klasörde geçici dosyaya yazılır, diske aktarılır ve tek yeniden adlandırma işlemiyle asıl dosyanın yerini alır. Yazma/izin hatasında önceki dosya korunur, açık oturumdaki sonuçlar bellekte kalır ve konsolda açıklama gösterilir. Bu durumda sunucu kapatılmadan önce kayıt sorunu giderilmelidir; bellekteki yeni sonuçlar yeniden başlatmada kaybolabilir. `SCORES_FILE` farklı dosya yolu seçer; `SCORES=off` testlerde kalıcı kaydı kapatır. Ani kapanışta kalan `scores.json.tmp-*` dosyaları Git tarafından yok sayılır.
+
+Testler; soru bankasına ve oyun kurallarına ek olarak UTF-8 parçalanmasını, bozuk/aşırı büyük mesajları, TCP/WebSocket kopmalarını, boş oda temizliğini, port çakışmasını ve puan dosyası hatalarını kapsar. Dosya hataları geçici klasörde taklit edilir; gerçek puan dosyası ve sistem izinleri değiştirilmez.
+
+Bu sürüm takma adlarla ders gösterimi içindir. Railway web yayını için kaynak sınırları ve hazırlık rehberi eklendi; henüz deploy yapılmadı. Yayından önce RAILWAY.md içindeki medya hakları ve servis/Volume ayarları doğrulanmalı. Ham TCP portunu açık internete yönlendirmeyin. Doğrulanmış hesaplar, çoklu sunucu, ödeme, hesap senkronizasyonu ve CEFR seviye doğrulaması yoktur.

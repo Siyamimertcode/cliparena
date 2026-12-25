@@ -48,7 +48,7 @@ function toast(t) {
   toastId = setTimeout(() => ($("aside").textContent = ""), 3500);
 }
 function pop(title, body) {
-  modal.innerHTML = `<div class="row"><h2>${title}</h2><button aria-label="Kapat" onclick="modal.close()">${icon("x")}</button></div>${body}`;
+  modal.innerHTML = `<div class="row"><h2>${title}</h2><button aria-label="Kapat" onclick="closeModal()">${icon("x")}</button></div>${body}`;
   modal.showModal();
   icons();
 }
@@ -259,7 +259,7 @@ function cover(i) {
   const n = atlas[i];
   return `<div class="art still"><div style="background-position:${(n % 3) * 50}% ${(Math.floor(n / 3) * 100) / 3}%"></div></div>`;
 }
-function catalog(f = 0) {
+function catalog(f = 0, remember = true) {
   filter = f;
   if (page)
     $(".filters").innerHTML = ["Tümü", "Filmler", "Diziler", "Sanatçılar"]
@@ -269,6 +269,8 @@ function catalog(f = 0) {
       )
       .join("");
   const term = $("#find")?.value.toLowerCase().trim() || "";
+  if (page === 1 && remember)
+    writeRoute({ ...currentRoute, filter: f, search: $("#find").value }, true);
   const ids = (page ? order : order.slice(0, 8)).filter(
     (i) =>
       (!f || category(i) === f - 1) &&
@@ -284,9 +286,12 @@ function catalog(f = 0) {
   icons();
 }
 function setup(k, source = -1, skill = 0) {
+  navigate({ ...baseRoute(), setup: { kind: Math.max(k, 0), source, skill } });
+}
+function showSetup({ kind, source, skill }) {
   pop(
-    k < 0 ? titles[source] : modes[k],
-    `<div id="setupArt"></div><label>Oyun modu<select id="kind" onchange="describe()">${options(modes, Math.max(k, 0))}</select></label><label>İçerik<select id="source" onchange="describe()"><option value="-1">Rastgele içerikler</option>${options(titles, source)}</select></label><label>Beceri<select id="skill">${options(skills, skill)}</select></label><p id="desc"></p><button id="launch" class="primary full" onclick="connect(kinds[+$('#kind').value],+$('#source').value,+$('#skill').value)"></button><button class="full" onclick="join()">Oda koduyla katıl</button>`,
+    source >= 0 ? titles[source] : modes[kind],
+    `<div id="setupArt"></div><label>Oyun modu<select id="kind" onchange="describe();rememberSetup()">${options(modes, kind)}</select></label><label>İçerik<select id="source" onchange="describe();rememberSetup()"><option value="-1">Rastgele içerikler</option>${options(titles, source)}</select></label><label>Beceri<select id="skill" onchange="rememberSetup()">${options(skills, skill)}</select></label><p id="desc"></p><button id="launch" class="primary full" onclick="connect(kinds[+$('#kind').value],+$('#source').value,+$('#skill').value)"></button><button class="full" onclick="join()">Oda koduyla katıl</button>`,
   );
   describe();
 }
@@ -350,16 +355,94 @@ function rename() {
   modal.close();
   toast("Profil kaydedildi.");
 }
-function go(i) {
-  if (!ws) activeName = profile.name;
-  if (ws)
-    return pop(
-      "Oyundan ayrıl?",
-      `<p>Devam eden oyuna geri dönemezsin.</p><button class="primary full" onclick="leave(${i})">Ayrıl</button>`,
-    );
+const routeNames = ["ana-sayfa", "kesfet", "siralama", "gelisimim"];
+let currentRoute, navIndex = 0, restoringHistory = false, currentURL, pendingRoute;
+function baseRoute() {
+  return { page, ...(page === 1 ? { filter, search: $("#find")?.value || currentRoute?.search || "" } : {}) };
+}
+function routeHash(route) {
+  if (route.game) return "#/oyun";
+  if (route.result) return "#/sonuc";
+  const params = new URLSearchParams();
+  if (route.page === 1 && route.filter) params.set("filtre", route.filter);
+  if (route.page === 1 && route.search) params.set("ara", route.search);
+  if (route.setup) {
+    params.set("icerik", route.setup.source);
+    params.set("mod", route.setup.kind);
+    params.set("beceri", route.setup.skill);
+  }
+  return "#/" + routeNames[route.page] + (params.size ? "?" + params : "");
+}
+function readRoute() {
+  const [path, query] = location.hash.slice(2).split("?");
+  const saved = history.state?.clipArena === 1 ? history.state.route : null;
+  if (path === "oyun" && saved?.game) return saved;
+  if (path === "sonuc" && saved?.result) return saved;
+  const i = routeNames.indexOf(path);
+  if (i < 0) return { page: 0 };
+  const params = new URLSearchParams(query), route = { page: i };
+  if (i === 1) {
+    const f = Number(params.get("filtre") || 0);
+    route.filter = [0, 1, 2, 3].includes(f) ? f : 0;
+    route.search = params.get("ara") || "";
+  }
+  if (params.has("mod")) {
+    const kind = Number(params.get("mod")), source = Number(params.get("icerik") ?? -1), skill = Number(params.get("beceri") || 0);
+    if ([0, 1, 2].includes(kind) && Number.isInteger(source) && source >= -1 && source < titles.length &&
+        Number.isInteger(skill) && skill >= 0 && skill < skills.length)
+      route.setup = { kind, source, skill };
+  }
+  return route;
+}
+function writeRoute(route, replace = false) {
+  const modalParent = route.setup && (replace ? history.state?.modalParent : true);
+  if (!replace) navIndex++;
+  history[replace ? "replaceState" : "pushState"](
+    { clipArena: 1, index: navIndex, route, modalParent: !!modalParent }, "",
+    location.pathname + location.search + routeHash(route),
+  );
+  currentRoute = route;
+  currentURL = location.href;
+}
+function navigate(route, replace = false) {
+  if (ws) {
+    pendingRoute = route;
+    return pop("Oyundan ayrıl?",
+      '<p>Devam eden oyuna geri dönemezsin.</p><button class="primary full" onclick="confirmLeave()">Ayrıl</button><button class="full" onclick="closeModal()">Oyuna devam et</button>');
+  }
+  if (!replace && routeHash(route) === routeHash(currentRoute)) return;
+  writeRoute(route, replace);
+  drawRoute(route);
+}
+function confirmLeave() {
+  const target = pendingRoute || { page: 0 };
+  disconnect();
+  navigate(target, true);
+}
+function closeModal() {
+  pendingRoute = null;
+  if (currentRoute.setup) {
+    if (history.state?.modalParent) history.back();
+    else navigate(baseRoute(), true);
+  } else modal.close();
+}
+function rememberSetup() {
+  writeRoute({ ...currentRoute, setup: { kind: +$("#kind").value, source: +$("#source").value, skill: +$("#skill").value } }, true);
+}
+function go(i) { navigate({ page: i }); }
+function drawRoute(route) {
+  if (route.game) {
+    // WebSocket yenilemeyle geri yüklenemez; eski oyunu yeniden başlatma.
+    writeRoute(route.returnRoute || { page: 0 }, true);
+    drawRoute(currentRoute);
+    toast("Önceki oyun bağlantısı artık açık değil. Yeni bir oyun başlatabilirsin.");
+    return;
+  }
+  activeName = profile.name;
   modal.close();
-  page = i;
-  filter = 0;
+  page = route.page;
+  filter = route.filter || 0;
+  const i = page;
   window.scrollTo(0, 0);
   $("nav").innerHTML = pages
     .map(
@@ -368,6 +451,10 @@ function go(i) {
     )
     .join("");
   account();
+  if (route.result) {
+    showResult(route.result);
+    return;
+  }
   if (i === 0) home();
   if (i === 1)
     main.innerHTML =
@@ -377,10 +464,12 @@ function go(i) {
       "beforeend",
       '<footer>Özgün İngilizce alıştırmaları · Sentetik seslendirme · <a href="/credits.html" target="_blank">Kaynaklar</a></footer>',
     );
-  if (i <= 1) catalog();
+  if (i === 1) $("#find").value = route.search || "";
+  if (i <= 1) catalog(filter, false);
   if (i === 2) ranking();
   if (i === 3) stats();
   icons();
+  if (route.setup) showSetup(route.setup);
 }
 function options(arr, selected) {
   return arr
@@ -396,7 +485,8 @@ function join(code = "") {
     `<form onsubmit="event.preventDefault();connect('join',-1,0,$('#code').value.trim())"><label>Oda kodu<input id="code" placeholder="CA-XXXXXX" required maxlength="9" value="${code}"></label><label>Oyuncu adı<input id="guest" value="${profile.name}" required maxlength="20"></label><button class="primary full">Katıl</button></form>`,
   );
 }
-function leave(i = 0) {
+function disconnect() {
+  pendingRoute = null;
   clearInterval(matchTimer);
   q = null;
   clearInterval(clock);
@@ -406,7 +496,10 @@ function leave(i = 0) {
     ws.close();
     ws = null;
   }
-  go(i);
+}
+function leave(i = 0) {
+  disconnect();
+  navigate({ page: i }, true);
 }
 function send(obj) {
   ws.send(JSON.stringify(obj));
@@ -419,8 +512,12 @@ function connect(kind, source = -1, skill = 0, code = "") {
   summary = [];
   combo = 0;
   winnings = 0;
+  pendingRoute = null;
   modal.close();
-  history.replaceState(null, "", "/");
+  const returnRoute = currentRoute;
+  // Davet bağlantısındaki oda kodu sonraki yenilemelerde yeniden katılım açmasın.
+  history.replaceState(history.state, "", location.pathname + location.hash);
+  writeRoute({ page, game: true, returnRoute });
   scrollTo(0, 0);
   ws = new WebSocket(
     (location.protocol === "https:" ? "wss://" : "ws://") + location.host,
@@ -491,7 +588,7 @@ function render(m) {
   }
   if (m.type === "players") $("#board").innerHTML = table(m.players);
   if (m.type === "question") {
-    modal.close();
+    if (!pendingRoute) modal.close();
     clearInterval(matchTimer);
     q = m;
     window.scrollTo(0, 0);
@@ -539,6 +636,7 @@ function render(m) {
     icons();
   }
   if (m.type === "end") {
+    pendingRoute = null;
     modal.close();
     ws.onclose = null;
     ws.close();
@@ -553,10 +651,12 @@ function render(m) {
     profile.history.unshift({ date: Date.now(), score, summary });
     save();
     account();
-    frame(
-      `<h2>Yarışma bitti!</h2><div class="reward">${coin()} +${winnings} jeton · +${score} XP</div><p>${score / 10} doğru · ${score} puan</p>${table(m.players)}<button class="primary full" onclick="go(0)">Ana sayfaya dön</button><button class="full" onclick="go(3)">Gelişimimi gör</button>`,
-    );
+    navigate({ page, result: { players: m.players, score, winnings, name: activeName } }, true);
   }
+}
+function showResult(result) {
+  activeName = result.name;
+  frame(`<h2>Yarışma bitti!</h2><div class="reward">${coin()} +${result.winnings} jeton · +${result.score} XP</div><p>${result.score / 10} doğru · ${result.score} puan</p>${table(result.players)}<button class="primary full" onclick="go(0)">Ana sayfaya dön</button><button class="full" onclick="go(3)">Gelişimimi gör</button>`);
 }
 function bookmark(b) {
   const note = summary.at(-1).note;
@@ -577,11 +677,11 @@ async function ranking() {
   main.innerHTML = "<p>Sıralama yükleniyor…</p>";
   try {
     const data = await (await fetch("/scores", { cache: "no-store" })).json();
-    if (page !== 2 || ws) return;
+    if (page !== 2 || ws || currentRoute.result) return;
     rankRows = data;
     rank();
   } catch {
-    if (page === 2 && !ws)
+    if (page === 2 && !ws && !currentRoute.result)
       frame(
         '<p>Sıralama yüklenemedi.</p><button class="primary" onclick="ranking()">Tekrar dene</button>',
       );
@@ -704,6 +804,42 @@ document.addEventListener("keydown", (e) => {
   if (ws && q && !modal.open && /^[1-4]$/.test(e.key)) answer(+e.key - 1);
 });
 document.body.classList.toggle("reduced", !!profile.motionOff);
-go(0);
 const invite = new URLSearchParams(location.search).get("oda");
+if (history.state?.clipArena === 1 && Number.isInteger(history.state.index)) navIndex = history.state.index;
+writeRoute(readRoute(), true);
+drawRoute(currentRoute);
 if (/^CA-[0-9a-f]{6}$/i.test(invite)) join(invite);
+modal.addEventListener("cancel", (e) => {
+  e.preventDefault();
+  closeModal();
+});
+function historyChanged() {
+  if (restoringHistory) {
+    if (history.state?.index === navIndex) {
+      restoringHistory = false;
+      currentURL = location.href;
+    }
+    return;
+  }
+  if (currentURL === location.href && history.state?.index === navIndex) return;
+  const targetIndex = history.state?.clipArena === 1 && history.state.index !== navIndex
+    ? history.state.index : navIndex + 1;
+  if (ws) {
+    if (!window.confirm("Oyundan ayrılmak istiyor musun? Devam eden oyuna geri dönemezsin.")) {
+      restoringHistory = true;
+      history.go(navIndex - targetIndex);
+      return;
+    }
+    disconnect();
+  }
+  navIndex = targetIndex;
+  writeRoute(readRoute(), true);
+  drawRoute(currentRoute);
+}
+window.addEventListener("popstate", historyChanged);
+window.addEventListener("hashchange", historyChanged);
+window.addEventListener("beforeunload", (e) => {
+  if (!ws) return;
+  e.preventDefault();
+  e.returnValue = "";
+});

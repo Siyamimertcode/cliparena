@@ -1,0 +1,32 @@
+# Yalnızca uygulamanın çalışması için gereken dosyaları gönder.
+/*
+!/package.json
+!/package-lock.json
+!/server.mjs
+!/quiz.mjs
+!/network.mjs
+!/scores-store.mjs
+!/limits.mjs
+!/questions.json
+!/public/
+!/public/**
+
+# public içine yanlışlıkla konulan yerel/veri/gizli dosyalar da gönderilmez.
+**/.env
+**/.env.*
+**/scores.json
+**/scores.json.tmp-*
+**/*.log
+**/*.tmp
+**/*.bak
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/credentials*
+**/id_rsa
+**/id_ed25519
+**/node_modules/
+**/.git/
+**/ogrenciler.txt
+**/videolar.txt
